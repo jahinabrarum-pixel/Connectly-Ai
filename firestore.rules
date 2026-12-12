@@ -183,6 +183,30 @@ service cloud.firestore {
         );
     }
 
+    function isValidAvatarMedia(data, uid) {
+      return data.keys().hasAll(['uid', 'mimeType', 'size', 'dataUrl', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'mimeType', 'size', 'dataUrl', 'updatedAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.mimeType is string && data.mimeType.size() <= 40 && data.mimeType.matches('^image/(jpeg|jpg|png|webp)$')
+        && data.size is int && data.size >= 1 && data.size <= 250000
+        && data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 350000
+        && data.dataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversationAttachment(data, attachmentId) {
+      return data.keys().hasAll(['attachmentId', 'senderId', 'name', 'mimeType', 'size', 'dataUrl', 'createdAt'])
+        && data.keys().hasOnly(['attachmentId', 'senderId', 'name', 'mimeType', 'size', 'dataUrl', 'createdAt'])
+        && data.attachmentId is string && data.attachmentId == attachmentId && isValidId(data.attachmentId)
+        && data.senderId is string && isValidId(data.senderId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 255
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120
+        && data.size is int && data.size >= 1 && data.size <= 700000
+        && data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 960000
+        && data.dataUrl.matches('^data:[a-zA-Z0-9.+/_-]+;base64,[A-Za-z0-9+/=]+$')
+        && data.createdAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // /users/{uid} - Private PII Document (Strict Owner Only)
     // -------------------------------------------------------------------------
@@ -256,6 +280,25 @@ service cloud.firestore {
       allow delete: if isValidUsernameKey(usernameLowercase)
         && isSignedIn()
         && existing().uid == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // /avatarMedia/{uid} - Compressed Fallback User Avatar Media
+    // -------------------------------------------------------------------------
+    match /avatarMedia/{uid} {
+      allow get: if isValidId(uid) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidAvatarMedia(incoming(), uid)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isOwner(uid)
+        && isValidAvatarMedia(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['mimeType', 'size', 'dataUrl', 'updatedAt']);
+      allow delete: if false;
     }
 
     // -------------------------------------------------------------------------
@@ -410,6 +453,33 @@ service cloud.firestore {
               && (!(request.auth.uid in incoming().reactions) || (incoming().reactions[request.auth.uid] is string && incoming().reactions[request.auth.uid].size() >= 1 && incoming().reactions[request.auth.uid].size() <= 16))
             )
           );
+        allow delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // /conversations/{conversationId}/attachments/{attachmentId} - Master Gate
+      // -----------------------------------------------------------------------
+      match /attachments/{attachmentId} {
+        function parentConvForAttachment() {
+          return get(/databases/$(database)/documents/conversations/$(conversationId));
+        }
+
+        function isAttachmentMember() {
+          return isSignedIn()
+            && exists(/databases/$(database)/documents/conversations/$(conversationId))
+            && request.auth.uid in parentConvForAttachment().data.participants;
+        }
+
+        allow get: if isValidId(conversationId) && isValidId(attachmentId) && isAttachmentMember();
+        allow list: if false;
+        allow create: if isValidId(conversationId)
+          && isValidId(attachmentId)
+          && isSignedIn()
+          && isValidConversationAttachment(incoming(), attachmentId)
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isAttachmentMember();
+        allow update: if false;
         allow delete: if false;
       }
     }

@@ -62,11 +62,16 @@ export function validateSocketMessagePayload(
   }
 
   if (p.messageType === 'image' || p.messageType === 'file') {
+    const isValidHttps = typeof p.attachmentURL === 'string' && p.attachmentURL.startsWith('https://');
+    const isValidFirestoreAttachment =
+      typeof p.attachmentURL === 'string' &&
+      /^firestore-attachment:\/\/[a-zA-Z0-9_-]{1,128}$/.test(p.attachmentURL);
+
     if (
       typeof p.attachmentURL !== 'string' ||
       p.attachmentURL.length === 0 ||
       p.attachmentURL.length > 1500 ||
-      !p.attachmentURL.startsWith('https://')
+      (!isValidHttps && !isValidFirestoreAttachment)
     ) {
       return { valid: false, error: 'Invalid attachment URL.' };
     }

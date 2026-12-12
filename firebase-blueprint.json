@@ -314,6 +314,87 @@
         "status",
         "deleted"
       ]
+    },
+    "ConversationAttachment": {
+      "title": "ConversationAttachment",
+      "description": "Fallback Firestore media/file attachment document for Starter Tier projects without a Firebase Storage bucket.",
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "size": {
+          "type": "number"
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 960000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "attachmentId",
+        "senderId",
+        "name",
+        "mimeType",
+        "size",
+        "dataUrl",
+        "createdAt"
+      ]
+    },
+    "AvatarMedia": {
+      "title": "AvatarMedia",
+      "description": "Compressed profile avatar image document stored in Firestore when Firebase Storage bucket is unavailable.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "size": {
+          "type": "number"
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 350000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "mimeType", "size", "dataUrl", "updatedAt"]
     }
   },
   "firestore": {
@@ -329,6 +410,10 @@
       "schema": { "$ref": "#/entities/UsernameReservation" },
       "description": "Unique lowercase username reservation lookup table."
     },
+    "/avatarMedia/{uid}": {
+      "schema": { "$ref": "#/entities/AvatarMedia" },
+      "description": "Fallback compressed user avatar images accessible to signed-in users and writable only by the owner."
+    },
     "/conversations/{conversationId}": {
       "schema": { "$ref": "#/entities/Conversation" },
       "description": "One-to-one private conversation metadata."
@@ -336,6 +421,10 @@
     "/conversations/{conversationId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/Message" },
       "description": "Messages inside a private conversation."
+    },
+    "/conversations/{conversationId}/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/ConversationAttachment" },
+      "description": "Compressed image and file attachments scoped strictly to conversation participants."
     }
   }
 }

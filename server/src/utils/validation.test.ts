@@ -69,6 +69,36 @@ test('validateSocketMessagePayload rejects unauthorized conversations and invali
   );
   assert.equal(badUrl.valid, false);
 
+  const traversalFirestoreUrl = validateSocketMessagePayload(
+    {
+      conversationId: 'u1_u2',
+      messageId: 'msg-2b',
+      clientMessageId: 'client-2b',
+      text: '',
+      messageType: 'image',
+      attachmentURL: 'firestore-attachment://../secret',
+      createdAtMs: 1000,
+    },
+    'u1'
+  );
+  assert.equal(traversalFirestoreUrl.valid, false);
+
+  const validFirestoreUrl = validateSocketMessagePayload(
+    {
+      conversationId: 'u1_u2',
+      messageId: 'msg-2c',
+      clientMessageId: 'client-2c',
+      text: '',
+      messageType: 'image',
+      attachmentURL: 'firestore-attachment://att_1742081234_abc123',
+      attachmentName: 'IMG-20261212-WA0072.jpg',
+      attachmentSize: 253600,
+      createdAtMs: 1000,
+    },
+    'u1'
+  );
+  assert.equal(validFirestoreUrl.valid, true);
+
   const oversized = validateSocketMessagePayload(
     {
       conversationId: 'u1_u2',

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { resolveAvatarUrl } from '../services/storageService';
 import { getInitials } from '../utils/messaging';
 
 interface UserAvatarProps {
@@ -26,14 +27,41 @@ export function UserAvatar({
   ringColorClass = 'ring-[var(--bg-sidebar)]',
 }: UserAvatarProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [resolvedSrc, setResolvedSrc] = useState(() =>
+    src && !src.startsWith('firestore-avatar://') ? src : ''
+  );
+
+  useEffect(() => {
+    setImgFailed(false);
+    if (!src) {
+      setResolvedSrc('');
+      return;
+    }
+    if (!src.startsWith('firestore-avatar://')) {
+      setResolvedSrc(src);
+      return;
+    }
+    let cancelled = false;
+    void resolveAvatarUrl(src)
+      .then((url) => {
+        if (!cancelled) setResolvedSrc(url);
+      })
+      .catch(() => {
+        if (!cancelled) setResolvedSrc('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [src]);
+
   const initials = getInitials(name || 'User');
   const sizeCls = SIZE_CLASSES[size];
 
   return (
     <div className={`relative inline-flex shrink-0 ${sizeCls}`}>
-      {src && !imgFailed ? (
+      {resolvedSrc && !imgFailed ? (
         <img
-          src={src}
+          src={resolvedSrc}
           alt={name || 'User avatar'}
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}

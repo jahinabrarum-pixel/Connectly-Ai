@@ -14,7 +14,7 @@ import {
   Info,
   Loader2,
   MoreHorizontal,
-  Paperclip,
+  Plus,
   Smile,
   WifiOff,
   X,
@@ -141,9 +141,9 @@ export function ChatArea({
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = 'auto';
+    el.style.height = '36px';
     const nextHeight = Math.min(el.scrollHeight, 136);
-    el.style.height = `${Math.max(40, nextHeight)}px`;
+    el.style.height = `${Math.max(36, nextHeight)}px`;
   }, [text]);
 
   // Dismiss emoji & header menus on outside click / Escape
@@ -248,6 +248,9 @@ export function ChatArea({
     }
 
     setComposerError('');
+    if (stagedPreviewUrl) {
+      URL.revokeObjectURL(stagedPreviewUrl);
+    }
     setStagedFile(file);
     if (validation.messageType === 'image') {
       setStagedPreviewUrl(URL.createObjectURL(file));
@@ -257,6 +260,9 @@ export function ChatArea({
   }
 
   function clearStagedFile() {
+    if (stagedPreviewUrl) {
+      URL.revokeObjectURL(stagedPreviewUrl);
+    }
     setStagedFile(null);
     setStagedPreviewUrl('');
     setUploadProgress(null);
@@ -333,6 +339,7 @@ export function ChatArea({
   }
 
   const isOnline = Boolean(peerPresence?.online);
+  const canSend = Boolean(text.trim() || stagedFile) && !sending;
   const statusLabel = peerTyping
     ? 'Typing…'
     : isOnline
@@ -448,15 +455,15 @@ export function ChatArea({
       )}
 
       {/* Messages History */}
-      <div className="flex-1 overflow-y-auto connectly-scroll px-4 sm:px-6 py-5 bg-[var(--bg-chat)]">
-        <div className="max-w-3xl mx-auto w-full h-full flex flex-col">
+      <div className="flex-1 overflow-y-auto connectly-scroll connectly-chat-wallpaper px-4 sm:px-6 py-5">
+        <div className="relative z-10 max-w-3xl mx-auto w-full min-h-full flex flex-col">
           {hasMoreOlder && (
             <div className="flex justify-center pb-4">
               <button
                 type="button"
                 disabled={loadingOlder}
                 onClick={onLoadOlder}
-                className="h-8 px-3.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-60 inline-flex items-center gap-1.5 transition-colors"
+                className="h-8 px-3.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-60 inline-flex items-center gap-1.5 shadow-xs transition-colors"
               >
                 {loadingOlder && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 Load older messages
@@ -466,9 +473,9 @@ export function ChatArea({
 
           {messagesLoading ? (
             <div className="flex-1 flex flex-col justify-end space-y-3 py-4" aria-label="Loading messages">
-              <div className="h-10 w-52 rounded-2xl bg-[var(--bg-subtle)] animate-pulse" />
-              <div className="h-12 w-64 rounded-2xl bg-[var(--accent-soft)] animate-pulse self-end" />
-              <div className="h-10 w-44 rounded-2xl bg-[var(--bg-subtle)] animate-pulse" />
+              <div className="h-10 w-52 rounded-[18px] bg-[var(--bg-elevated)]/80 dark:bg-[var(--bg-subtle)] animate-pulse" />
+              <div className="h-12 w-64 rounded-[18px] bg-[var(--accent-soft)] animate-pulse self-end" />
+              <div className="h-10 w-44 rounded-[18px] bg-[var(--bg-elevated)]/80 dark:bg-[var(--bg-subtle)] animate-pulse" />
             </div>
           ) : messages.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center px-4 py-12">
@@ -491,7 +498,7 @@ export function ChatArea({
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {messages.map((msg) => {
                 const dateLabel = formatDateDivider(msg.createdAtMs);
                 const showDate = dateLabel && dateLabel !== lastDateLabel;
@@ -501,7 +508,7 @@ export function ChatArea({
                   <Fragment key={msg.clientMessageId || msg.messageId}>
                     {showDate && (
                       <div className="py-2 text-center">
-                        <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                        <span className="inline-block px-2.5 py-0.5 rounded-md bg-[var(--bg-chat)]/85 text-[11px] font-medium text-[var(--text-secondary)]">
                           {dateLabel}
                         </span>
                       </div>
@@ -522,8 +529,30 @@ export function ChatArea({
           )}
 
           {peerTyping && (
-            <div className="pt-2 text-xs text-[var(--text-secondary)] italic">
-              {peerDetail.displayName} is typing…
+            <div className="pt-2.5 flex items-start">
+              <div
+                role="status"
+                aria-label={`${peerDetail.displayName} is typing`}
+                className="relative inline-flex items-center gap-1.5 rounded-[18px] rounded-tl-none bg-[var(--bg-elevated)] dark:bg-[var(--bubble-received)] px-3.5 py-3 shadow-[0_1px_2px_rgba(32,33,31,0.06)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.22)]"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 8 12"
+                  className="w-2 h-3 absolute top-0 -left-[6px] text-[var(--bg-elevated)] dark:text-[var(--bubble-received)] pointer-events-none"
+                  fill="currentColor"
+                >
+                  <path d="M8 0H1C.2 0-.1.9.4 1.5L8 9.5V0z" />
+                </svg>
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--text-secondary)] typing-dot" />
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-[var(--text-secondary)] typing-dot"
+                  style={{ animationDelay: '160ms' }}
+                />
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-[var(--text-secondary)] typing-dot"
+                  style={{ animationDelay: '320ms' }}
+                />
+              </div>
             </div>
           )}
 
@@ -533,7 +562,7 @@ export function ChatArea({
 
       {/* Staged Attachment Preview & Composer Errors */}
       {(stagedFile || composerError) && (
-        <div className="px-4 sm:px-6 pt-2.5 pb-1 bg-[var(--bg-chat)]">
+        <div className="px-3 sm:px-5 pt-2.5 pb-1 bg-[var(--bg-sidebar)] border-t border-[var(--border-subtle)]">
           <div className="max-w-3xl mx-auto space-y-2">
             {composerError && (
               <div
@@ -553,7 +582,7 @@ export function ChatArea({
             )}
 
             {stagedFile && (
-              <div className="flex items-center justify-between gap-3 bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] rounded-xl p-2.5">
+              <div className="flex items-center justify-between gap-3 bg-[var(--bg-main)] border border-[var(--border-subtle)] rounded-xl p-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   {stagedPreviewUrl ? (
                     <img
@@ -592,11 +621,15 @@ export function ChatArea({
         </div>
       )}
 
-      {/* Integrated Message Composer */}
-      <div className="px-3 sm:px-6 pt-2 pb-3 sm:pb-4 bg-[var(--bg-chat)] shrink-0">
+      {/* Minimalist Pill Message Composer */}
+      <div
+        className={`px-3 sm:px-5 py-2.5 bg-[var(--bg-sidebar)] shrink-0 ${
+          stagedFile || composerError ? '' : 'border-t border-[var(--border-subtle)]'
+        }`}
+      >
         <form
           onSubmit={handleFormSubmit}
-          className="max-w-3xl mx-auto relative flex items-end gap-1.5 rounded-2xl bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)] p-1.5 transition-all"
+          className="max-w-3xl mx-auto flex items-end gap-2"
         >
           <input
             ref={fileInputRef}
@@ -613,79 +646,85 @@ export function ChatArea({
             disabled={sending}
             aria-label="Attach image or file"
             title="Attach image or file"
-            className="w-10 h-10 inline-flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 disabled:opacity-50 shrink-0 transition-colors"
+            className="w-11 h-11 inline-flex items-center justify-center rounded-full text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 disabled:opacity-45 shrink-0 transition-colors"
           >
-            <Paperclip className="w-4 h-4" />
+            <Plus className="w-[22px] h-[22px]" strokeWidth={2} />
           </button>
 
-          <div className="flex-1 min-w-0">
-            <label htmlFor="message-composer-input" className="sr-only">
-              Message text
-            </label>
-            <textarea
-              ref={textareaRef}
-              id="message-composer-input"
-              rows={1}
-              maxLength={2000}
-              value={text}
-              onChange={(e) => handleTextChange(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={`Message ${peerDetail.displayName}…`}
-              className="w-full min-h-[40px] max-h-[136px] px-2 py-2 text-[14.5px] leading-snug text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] bg-transparent focus:outline-none resize-none connectly-scroll"
-            />
-          </div>
-
-          <div ref={emojiContainerRef} className="relative shrink-0">
-            {emojiPickerOpen && (
-              <div
-                role="dialog"
-                aria-label="Emoji picker"
-                className="animate-menu-in absolute right-0 bottom-[calc(100%+10px)] z-30 w-60 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-lg p-2"
-              >
-                <div className="grid grid-cols-6 gap-1">
-                  {COMPOSER_EMOJIS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      aria-label={`Insert ${emoji}`}
-                      onClick={() => insertEmoji(emoji)}
-                      className="w-8 h-8 rounded-lg text-base flex items-center justify-center hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 transition-colors"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
+          <div className="flex-1 min-w-0 relative flex items-end gap-1 rounded-[24px] bg-[var(--bg-subtle)]/85 dark:bg-[var(--bg-subtle)] border border-[var(--border-subtle)]/75 focus-within:bg-[var(--bg-elevated)] focus-within:border-[var(--accent)]/60 focus-within:ring-2 focus-within:ring-[var(--accent-soft)] pl-1.5 pr-1.5 py-1 transition-all">
+            <div ref={emojiContainerRef} className="relative shrink-0">
+              {emojiPickerOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Emoji picker"
+                  className="animate-menu-in absolute left-0 bottom-[calc(100%+12px)] z-30 w-60 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-lg p-2"
+                >
+                  <div className="grid grid-cols-6 gap-1">
+                    {COMPOSER_EMOJIS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        aria-label={`Insert ${emoji}`}
+                        onClick={() => insertEmoji(emoji)}
+                        className="w-8 h-8 rounded-lg text-base flex items-center justify-center hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 transition-colors"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+
+              <button
+                type="button"
+                onClick={() => setEmojiPickerOpen((prev) => !prev)}
+                aria-label="Insert emoji"
+                aria-expanded={emojiPickerOpen}
+                title="Insert emoji"
+                className={`w-9 h-9 inline-flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 transition-colors ${
+                  emojiPickerOpen
+                    ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                }`}
+              >
+                <Smile className="w-[19px] h-[19px]" />
+              </button>
+            </div>
+
+            <div className="flex-1 min-w-0 flex items-center">
+              <label htmlFor="message-composer-input" className="sr-only">
+                Enter message
+              </label>
+              <textarea
+                ref={textareaRef}
+                id="message-composer-input"
+                rows={1}
+                maxLength={2000}
+                value={text}
+                onChange={(e) => handleTextChange(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Enter message"
+                className="w-full min-h-[36px] max-h-[136px] px-1.5 py-[8px] text-[15px] leading-[20px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] bg-transparent focus:outline-none resize-none connectly-scroll"
+              />
+            </div>
 
             <button
-              type="button"
-              onClick={() => setEmojiPickerOpen((prev) => !prev)}
-              aria-label="Insert emoji"
-              aria-expanded={emojiPickerOpen}
-              title="Insert emoji"
-              className={`w-10 h-10 inline-flex items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 transition-colors ${
-                emojiPickerOpen
-                  ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+              type="submit"
+              disabled={!canSend}
+              aria-label="Send message"
+              className={`w-9 h-9 inline-flex items-center justify-center rounded-full text-white shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 transition-all ${
+                canSend
+                  ? 'bg-[#C65D3A] hover:bg-[#B14E2E] active:scale-[0.96] shadow-xs'
+                  : 'bg-[#C4C4BF] dark:bg-[#3A3E38] cursor-default'
               }`}
             >
-              <Smile className="w-4 h-4" />
+              {sending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <ArrowUp className="w-[18px] h-[18px]" strokeWidth={2.25} />
+              )}
             </button>
           </div>
-
-          <button
-            type="submit"
-            disabled={sending || (!text.trim() && !stagedFile)}
-            aria-label="Send message"
-            className="w-10 h-10 inline-flex items-center justify-center rounded-xl bg-[#C65D3A] text-white hover:bg-[#B14E2E] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40 disabled:opacity-35 disabled:hover:bg-[#C65D3A] shrink-0 transition-all"
-          >
-            {sending ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <ArrowUp className="w-4 h-4" />
-            )}
-          </button>
         </form>
       </div>
 
