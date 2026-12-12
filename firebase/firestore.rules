@@ -1,0 +1,417 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 260 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsernameKey(key) {
+      return key is string && key.size() >= 3 && key.size() <= 30 && key.matches('^[a-z0-9_]+$');
+    }
+
+    function isValidOptionalUrl(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (called on both create and update; no existing() inside)
+    // -------------------------------------------------------------------------
+    function isValidUserPrivate(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'displayNameLowercase', 'username',
+          'usernameLowercase', 'email', 'photoURL', 'bio',
+          'createdAt', 'updatedAt', 'lastSeen', 'isActive'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'displayNameLowercase', 'username',
+          'usernameLowercase', 'email', 'photoURL', 'bio',
+          'createdAt', 'updatedAt', 'lastSeen', 'isActive'
+        ])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.displayNameLowercase is string && data.displayNameLowercase.size() >= 1 && data.displayNameLowercase.size() <= 60
+        && data.displayNameLowercase == data.displayName.lower()
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 30 && data.username.matches('^[a-zA-Z0-9_]+$')
+        && data.usernameLowercase is string && isValidUsernameKey(data.usernameLowercase)
+        && data.usernameLowercase == data.username.lower()
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && isValidOptionalUrl(data.photoURL, 1000)
+        && data.bio is string && data.bio.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.lastSeen is timestamp
+        && data.isActive is bool;
+    }
+
+    function isValidPublicProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'displayNameLowercase', 'username',
+          'usernameLowercase', 'photoURL', 'bio',
+          'createdAt', 'updatedAt', 'isActive'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'displayNameLowercase', 'username',
+          'usernameLowercase', 'photoURL', 'bio',
+          'createdAt', 'updatedAt', 'isActive'
+        ])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.displayNameLowercase is string && data.displayNameLowercase.size() >= 1 && data.displayNameLowercase.size() <= 60
+        && data.displayNameLowercase == data.displayName.lower()
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 30 && data.username.matches('^[a-zA-Z0-9_]+$')
+        && data.usernameLowercase is string && isValidUsernameKey(data.usernameLowercase)
+        && data.usernameLowercase == data.username.lower()
+        && isValidOptionalUrl(data.photoURL, 1000)
+        && data.bio is string && data.bio.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.isActive is bool;
+    }
+
+    function isValidUsernameReservation(data, key) {
+      return data.keys().hasAll(['uid', 'username', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'username', 'createdAt'])
+        && data.uid is string && isValidId(data.uid)
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 30
+        && data.username.lower() == key
+        && data.createdAt is timestamp;
+    }
+
+    function isValidParticipantMap(details) {
+      return details is map && details.keys().size() == 2;
+    }
+
+    function isValidUnreadCounts(counts, participants) {
+      return counts is map
+        && counts.keys().size() <= 2
+        && counts.keys().hasOnly(participants)
+        && (!(participants[0] in counts) || (counts[participants[0]] is int && counts[participants[0]] >= 0 && counts[participants[0]] <= 100000))
+        && (!(participants[1] in counts) || (counts[participants[1]] is int && counts[participants[1]] >= 0 && counts[participants[1]] <= 100000));
+    }
+
+    function isValidConversation(data, conversationId) {
+      return data.keys().hasAll([
+          'conversationId', 'type', 'participants', 'participantDetails',
+          'lastMessage', 'lastMessageSenderId', 'lastMessageAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'conversationId', 'type', 'participants', 'participantDetails',
+          'lastMessage', 'lastMessageId', 'lastMessageSenderId', 'lastMessageAt',
+          'unreadCounts', 'createdAt', 'updatedAt'
+        ])
+        && data.conversationId is string
+        && data.conversationId == conversationId
+        && data.type == 'direct'
+        && data.participants is list
+        && data.participants.size() == 2
+        && data.participants[0] is string && isValidId(data.participants[0])
+        && data.participants[1] is string && isValidId(data.participants[1])
+        && data.participants[0] < data.participants[1]
+        && conversationId == (data.participants[0] + '_' + data.participants[1])
+        && isValidParticipantMap(data.participantDetails)
+        && data.participantDetails.keys().hasAll(data.participants)
+        && data.lastMessage is string && data.lastMessage.size() <= 500
+        && (!('lastMessageId' in data) || (data.lastMessageId is string && data.lastMessageId.size() <= 128))
+        && data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128
+        && (data.lastMessageSenderId == '' || data.lastMessageSenderId in data.participants)
+        && (!('unreadCounts' in data) || isValidUnreadCounts(data.unreadCounts, data.participants))
+        && data.lastMessageAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, messageId) {
+      return data.keys().hasAll([
+          'messageId', 'clientMessageId', 'senderId', 'text',
+          'messageType', 'createdAt', 'status', 'deleted'
+        ])
+        && data.keys().hasOnly([
+          'messageId', 'clientMessageId', 'senderId', 'text',
+          'messageType', 'attachmentURL', 'attachmentName', 'attachmentSize',
+          'attachmentMimeType', 'createdAt', 'deliveredAt', 'readAt',
+          'status', 'deleted', 'deletedAt', 'reactions'
+        ])
+        && data.messageId is string && data.messageId == messageId && isValidId(data.messageId)
+        && data.clientMessageId is string && isValidId(data.clientMessageId)
+        && data.senderId is string && isValidId(data.senderId)
+        && data.text is string && data.text.size() <= 2000
+        && data.messageType in ['text', 'image', 'file']
+        && (!('attachmentURL' in data) || (data.attachmentURL is string && data.attachmentURL.size() <= 1500))
+        && (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 255))
+        && (!('attachmentSize' in data) || (data.attachmentSize is number && data.attachmentSize >= 0 && data.attachmentSize <= 10485760))
+        && (!('attachmentMimeType' in data) || (data.attachmentMimeType is string && data.attachmentMimeType.size() <= 120))
+        && data.createdAt is timestamp
+        && (!('deliveredAt' in data) || data.deliveredAt is timestamp)
+        && (!('readAt' in data) || data.readAt is timestamp)
+        && data.status in ['sent', 'delivered', 'read']
+        && data.deleted is bool
+        && (!('deletedAt' in data) || data.deletedAt is timestamp)
+        && (!('reactions' in data) || (data.reactions is map && data.reactions.keys().size() <= 2))
+        && (
+          data.deleted == true
+          || data.messageType != 'text'
+          || data.text.size() >= 1
+        )
+        && (
+          data.deleted == true
+          || data.messageType == 'text'
+          || ('attachmentURL' in data && data.attachmentURL.size() >= 1)
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{uid} - Private PII Document (Strict Owner Only)
+    // -------------------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidUserPrivate(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastSeen == request.time;
+      allow update: if isValidId(uid)
+        && isOwner(uid)
+        && isValidUserPrivate(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'displayNameLowercase', 'username',
+            'usernameLowercase', 'photoURL', 'bio', 'updatedAt', 'lastSeen'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['lastSeen', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /publicProfiles/{uid} - Searchable Public Profiles (No Email / No PII)
+    // -------------------------------------------------------------------------
+    match /publicProfiles/{uid} {
+      allow get: if isValidId(uid) && isSignedIn();
+      allow list: if isSignedIn()
+        && resource.data.isActive == true
+        && request.query.limit != null
+        && request.query.limit <= 20;
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidPublicProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLowercase)).data.uid == uid;
+      allow update: if isValidId(uid)
+        && isOwner(uid)
+        && isValidPublicProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'displayNameLowercase', 'username',
+          'usernameLowercase', 'photoURL', 'bio', 'updatedAt', 'isActive'
+        ])
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLowercase)).data.uid == uid;
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /usernames/{usernameLowercase} - Atomic Username Reservation
+    // -------------------------------------------------------------------------
+    match /usernames/{usernameLowercase} {
+      allow get: if isValidUsernameKey(usernameLowercase) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidUsernameKey(usernameLowercase)
+        && isSignedIn()
+        && isValidUsernameReservation(incoming(), usernameLowercase)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/usernames/$(usernameLowercase));
+      allow update: if false;
+      allow delete: if isValidUsernameKey(usernameLowercase)
+        && isSignedIn()
+        && existing().uid == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // /conversations/{conversationId} - Private 1:1 Conversations
+    // -------------------------------------------------------------------------
+    match /conversations/{conversationId} {
+      function isParticipant() {
+        return isSignedIn() && resource != null && request.auth.uid in existing().participants;
+      }
+
+      function isNamedInConversationId() {
+        return isSignedIn() && conversationId.matches('^(' + request.auth.uid + '_[a-zA-Z0-9_\\-]+|[a-zA-Z0-9_\\-]+_' + request.auth.uid + ')$');
+      }
+
+      function isValidUnreadIncrement(existingData, incomingData, senderUid, peerUid) {
+        return 'unreadCounts' in incomingData
+          && (senderUid in incomingData.unreadCounts)
+          && (peerUid in incomingData.unreadCounts)
+          && incomingData.unreadCounts[senderUid] == 0
+          && (
+            ((!('unreadCounts' in existingData) || !(peerUid in existingData.unreadCounts)) && incomingData.unreadCounts[peerUid] == 1)
+            || ('unreadCounts' in existingData && (peerUid in existingData.unreadCounts) && incomingData.unreadCounts[peerUid] == existingData.unreadCounts[peerUid] + 1)
+          );
+      }
+
+      function isValidUnreadReset(existingData, incomingData, readerUid, peerUid) {
+        return 'unreadCounts' in incomingData
+          && (readerUid in incomingData.unreadCounts)
+          && incomingData.unreadCounts[readerUid] == 0
+          && (
+            ((!('unreadCounts' in existingData) || !(peerUid in existingData.unreadCounts)) && !(peerUid in incomingData.unreadCounts))
+            || ('unreadCounts' in existingData && (peerUid in existingData.unreadCounts) && (peerUid in incomingData.unreadCounts) && incomingData.unreadCounts[peerUid] == existingData.unreadCounts[peerUid])
+          );
+      }
+
+      allow get: if isValidId(conversationId) && (isParticipant() || (resource == null && isNamedInConversationId()));
+      allow list: if isSignedIn()
+        && request.auth.uid in resource.data.participants
+        && request.query.limit != null
+        && request.query.limit <= 50;
+      allow create: if isValidId(conversationId)
+        && isSignedIn()
+        && isValidConversation(incoming(), conversationId)
+        && request.auth.uid in incoming().participants
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastMessageAt == request.time
+        && (!('unreadCounts' in incoming()) || ((incoming().participants[0] in incoming().unreadCounts) && (incoming().participants[1] in incoming().unreadCounts) && incoming().unreadCounts[incoming().participants[0]] == 0 && incoming().unreadCounts[incoming().participants[1]] == 0));
+      allow update: if isValidId(conversationId)
+        && isParticipant()
+        && isValidConversation(incoming(), conversationId)
+        && incoming().conversationId == existing().conversationId
+        && incoming().type == existing().type
+        && incoming().participants == existing().participants
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Sender sends a message and atomically increments peer unread count
+          (
+            incoming().lastMessageSenderId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessage', 'lastMessageId', 'lastMessageSenderId', 'lastMessageAt',
+              'updatedAt', 'participantDetails', 'unreadCounts'
+            ])
+            && (
+              (existing().participants[0] == request.auth.uid && isValidUnreadIncrement(existing(), incoming(), request.auth.uid, existing().participants[1]))
+              || (existing().participants[1] == request.auth.uid && isValidUnreadIncrement(existing(), incoming(), request.auth.uid, existing().participants[0]))
+            )
+          )
+          // Action 2: Participant resets only their own unread count to 0
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['unreadCounts', 'updatedAt'])
+            && (
+              (existing().participants[0] == request.auth.uid && isValidUnreadReset(existing(), incoming(), request.auth.uid, existing().participants[1]))
+              || (existing().participants[1] == request.auth.uid && isValidUnreadReset(existing(), incoming(), request.auth.uid, existing().participants[0]))
+            )
+          )
+        );
+      allow delete: if false;
+
+      // -----------------------------------------------------------------------
+      // /conversations/{conversationId}/messages/{messageId} - Master Gate
+      // -----------------------------------------------------------------------
+      match /messages/{messageId} {
+        function parentConversation() {
+          return get(/databases/$(database)/documents/conversations/$(conversationId));
+        }
+
+        function isConversationMember() {
+          return isSignedIn()
+            && exists(/databases/$(database)/documents/conversations/$(conversationId))
+            && request.auth.uid in parentConversation().data.participants;
+        }
+
+        allow get: if isValidId(conversationId) && isValidId(messageId) && isConversationMember();
+        allow list: if isValidId(conversationId)
+          && isConversationMember()
+          && request.query.limit != null
+          && request.query.limit <= 50;
+        allow create: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isSignedIn()
+          && isValidMessage(incoming(), messageId)
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().status == 'sent'
+          && incoming().deleted == false
+          && isConversationMember();
+        allow update: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isSignedIn()
+          && isValidMessage(incoming(), messageId)
+          && incoming().messageId == existing().messageId
+          && incoming().clientMessageId == existing().clientMessageId
+          && incoming().senderId == existing().senderId
+          && incoming().createdAt == existing().createdAt
+          && isConversationMember()
+          && (
+            // Action 1: Sender soft-deletes own message
+            (
+              existing().senderId == request.auth.uid
+              && existing().deleted == false
+              && incoming().deleted == true
+              && incoming().text == ''
+              && incoming().deletedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'deletedAt', 'text', 'attachmentURL', 'attachmentName', 'attachmentSize', 'attachmentMimeType'])
+            )
+            // Action 2: Recipient marks message delivered
+            || (
+              existing().senderId != request.auth.uid
+              && existing().status == 'sent'
+              && incoming().status == 'delivered'
+              && incoming().deliveredAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'deliveredAt'])
+            )
+            // Action 3: Recipient marks message read
+            || (
+              existing().senderId != request.auth.uid
+              && existing().status in ['sent', 'delivered']
+              && incoming().status == 'read'
+              && incoming().readAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'readAt', 'deliveredAt'])
+            )
+            // Action 4: Any participant adds/updates/removes only their own emoji reaction
+            || (
+              existing().deleted == false
+              && incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
+              && (
+                (!('reactions' in existing()) && incoming().reactions.keys().hasOnly([request.auth.uid]))
+                || ('reactions' in existing() && incoming().reactions.diff(existing().reactions).affectedKeys().hasOnly([request.auth.uid]))
+              )
+              && (!(request.auth.uid in incoming().reactions) || (incoming().reactions[request.auth.uid] is string && incoming().reactions[request.auth.uid].size() >= 1 && incoming().reactions[request.auth.uid].size() <= 16))
+            )
+          );
+        allow delete: if false;
+      }
+    }
+  }
+}

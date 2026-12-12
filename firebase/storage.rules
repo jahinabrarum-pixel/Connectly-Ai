@@ -1,0 +1,52 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isValidAttachmentType() {
+      return request.resource.contentType.matches('image/(jpeg|jpg|png|webp)') ||
+        request.resource.contentType in [
+          'application/pdf',
+          'text/plain',
+          'text/csv',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'application/zip'
+        ];
+    }
+
+    function isValidAvatarType() {
+      return request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+    }
+
+    // User profile pictures: anyone signed in can view, only owner can upload <= 2MB image
+    match /avatars/{uid}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource != null
+        && request.resource.size <= 2 * 1024 * 1024
+        && isValidAvatarType();
+    }
+
+    // Chat attachments: path includes conversationId which encodes sorted UIDs <uid1>_<uid2>
+    // Restrict upload/read to users whose UID is one of the two participants encoded in conversationId
+    match /conversations/{conversationId}/{senderId}/{fileName} {
+      allow read: if isSignedIn()
+        && conversationId.matches('^(' + request.auth.uid + '_[a-zA-Z0-9]+|[a-zA-Z0-9]+_' + request.auth.uid + ')$');
+      allow write: if isSignedIn()
+        && request.auth.uid == senderId
+        && conversationId.matches('^(' + request.auth.uid + '_[a-zA-Z0-9]+|[a-zA-Z0-9]+_' + request.auth.uid + ')$')
+        && request.resource != null
+        && request.resource.size <= 10 * 1024 * 1024
+        && isValidAttachmentType();
+    }
+
+    // Deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

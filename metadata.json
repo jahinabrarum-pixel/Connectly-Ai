@@ -1,0 +1,6 @@
+{
+  "name": "Connectly",
+  "description": "A clean, fast, real-time private messaging web application powered by Firebase and Socket.IO.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
